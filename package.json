@@ -1,1 +1,52 @@
-{}
+{
+  "name": "microtask",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Use a small local model effectively.",
+  "bin": {
+    "microtask": "dist/microtask.js",
+    "minitask": "dist/minitask.js"
+  },
+  "files": [
+    "dist/**",
+    "!dist/test",
+    "skills/**"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "lint": "eslint \"./**/*.{ts,js}\"",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "build": "npm run typecheck && mkdir -p ./dist && rm -rf ./dist/* && npm run build-esm",
+    "build-esm": "esbuild src/microtask.ts src/minitask.ts --bundle --format=esm --platform=node --packages=external --keep-names --tsconfig=tsconfig.build.json --outdir=./dist --sourcemap",
+    "toc": "markdown-toc --maxdepth 5 -i README.md",
+    "preversion": "npm run lint",
+    "prepack": "npm run build",
+    "version": "npm run toc && git add README.md",
+    "postversion": "git push --follow-tags && npm publish",
+    "test": "bash scripts/test.sh",
+    "test:live": "TIINY_LIVE=1 bash scripts/test.sh test/tiiny-live.test.ts"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^8.8.2",
+    "yargs": "^18.2.1"
+  },
+  "devDependencies": {
+    "@substrate-system/redeye": "^0.1.11",
+    "@substrate-system/tapzero": "^0.10.17",
+    "@types/node": "^26.6.12",
+    "@types/yargs": "^17.0.35",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "markdown-toc": "^1.2.0",
+    "newneostandard": "^0.14.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "nichoth",
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

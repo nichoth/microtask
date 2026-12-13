@@ -2,3 +2,8 @@ node_modules
 bundle.js
 .DS_Store
 .env
+dist
+.agents
+.claude
+WIP.md
+.scratch/**/logs
