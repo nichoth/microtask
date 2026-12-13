@@ -39,7 +39,7 @@ at a time, checked by a [check command](#check-commands) you provide.
 Requires **Node 24 or newer**.
 
 ```sh
-npm i -D microtask
+npm i -D @nichoth/microtask
 ```
 
 Setup:
