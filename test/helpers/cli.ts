@@ -11,6 +11,8 @@ export function entryPath (runner:'microtask'|'minitask'):string {
 
 export interface CliRun {
     child:ChildProcess
+    /** The run's private TMPDIR */
+    tmp:string
     exited:Promise<{ code:number|null, signal:NodeJS.Signals|null }>
 }
 
@@ -38,7 +40,7 @@ export function startCli (
     }>((resolve) => {
         child.on('exit', (code, signal) => resolve({ code, signal }))
     })
-    return { child, exited }
+    return { child, tmp: TMPDIR, exited }
 }
 
 export function alive (pid:number):boolean {

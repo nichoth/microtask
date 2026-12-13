@@ -1,7 +1,8 @@
 import { test } from '@substrate-system/tapzero'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, type ChildProcess } from 'node:child_process'
 import {
-    chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
+    chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync,
+    writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -57,6 +58,9 @@ function killQuietly (pid:number):void {
 }
 
 const SIGNALS:NodeJS.Signals[] = ['SIGHUP', 'SIGINT', 'SIGTERM']
+
+// Well past the window in which a repeat signal counts as the first
+const SECOND_PRESS_MS = 1000
 
 for (const sig of SIGNALS) {
     test(`microtask: one ${sig} stops a running check`, async (t) => {
@@ -149,7 +153,7 @@ test('minitask: a second SIGINT kills a pi that ignores SIGTERM',
             write: { path: 'one.txt', content: 'partial\n' }
         })
         run.child.kill('SIGINT')
-        await new Promise(resolve => setTimeout(resolve, 300))
+        await new Promise(resolve => setTimeout(resolve, SECOND_PRESS_MS))
         t.ok(alive(pid), 'the first signal did not end pi')
         run.child.kill('SIGINT')
         const { code } = await run.exited
@@ -210,7 +214,7 @@ test('minitask: two SIGINTs kill a check pi started', async (t) => {
     await waitFor(() => fakePiSleepers(pi).length > 0, 'the sleeper')
     const [sleeper] = fakePiSleepers(pi)
     run.child.kill('SIGINT')
-    await new Promise(resolve => setTimeout(resolve, 300))
+    await new Promise(resolve => setTimeout(resolve, SECOND_PRESS_MS))
     run.child.kill('SIGINT')
     const { code } = await run.exited
     await fake.close()
@@ -295,7 +299,7 @@ for (const [first, second] of PAIRS) {
         const pid = pidFrom(pidFile)
         run.child.kill(first)
         // Give the runner time to handle the first one
-        await new Promise(resolve => setTimeout(resolve, 300))
+        await new Promise(resolve => setTimeout(resolve, SECOND_PRESS_MS))
         run.child.kill(second)
         const { code } = await run.exited
         await fake.close()
@@ -311,6 +315,66 @@ for (const [first, second] of PAIRS) {
         }
     })
 }
+
+// npm forwards SIGINT to the child it runs, which is also in the
+// terminal's foreground group, so one Ctrl-C under npx arrives twice,
+// a few milliseconds apart. Two kills with no gap can merge into one
+// pending signal, so leave a short one.
+async function doubledSigint (child:ChildProcess):Promise<void> {
+    child.kill('SIGINT')
+    await new Promise(resolve => setTimeout(resolve, 30))
+    child.kill('SIGINT')
+}
+
+test('microtask: a doubled SIGINT stops like one', async (t) => {
+    const fake = await startFakeOpenAI({
+        models: ['m1'], replies: [{ content: '```\none\n```\n' }]
+    })
+    const pidFile = join(scratch(), 'check.pid')
+    // The check ignores SIGTERM, so the runner is still stopping it
+    // when the second signal comes
+    const root = setup(
+        `trap '' TERM; sleep 60 & echo $! > ${pidFile}; wait`)
+    const run = startCli('microtask', ['run'], {
+        cwd: root,
+        env: { TIINY_API_KEY: KEY, TIINY_BASE_URL: fake.baseUrl }
+    })
+    await waitFor(() => ready(pidFile), 'the check to start')
+    const pid = pidFrom(pidFile)
+    await doubledSigint(run.child)
+    const { code } = await run.exited
+    await fake.close()
+    t.equal(code, 130, 'exit 130')
+    t.equal(existsSync(join(root, 'one.txt')), false, 'edit file gone')
+    t.equal(existsSync(join(root, '.microtask/attempt.json')), false,
+        'no attempt record left')
+    t.equal(porcelain(root), '', 'tree is clean')
+    try {
+        await waitFor(() => !alive(pid), 'the check to end', 5000)
+        t.ok(true, 'the check process is gone')
+    } catch {
+        killQuietly(pid)
+        t.fail('the check process is still alive')
+    }
+})
+
+test('minitask: a doubled SIGINT removes its temp files', async (t) => {
+    const { fake, run, pid } = await startHungPi({
+        events: 'hang', ignoreSigterm: true
+    })
+    await doubledSigint(run.child)
+    const { code } = await run.exited
+    await fake.close()
+    t.equal(code, 130, 'exit 130')
+    t.deepEqual(readdirSync(run.tmp), [], 'the temp directory is empty')
+    try {
+        await waitFor(() => !alive(pid), 'pi to end', 5000)
+        t.ok(true, 'the fake pi is gone')
+    } catch {
+        killQuietly(pid)
+        t.fail('the fake pi is still alive')
+    }
+})
 
 function installHook (root:string, name:string, body:string):void {
     const hook = join(root, '.git/hooks', name)
@@ -375,7 +439,7 @@ test('microtask validate --red: two SIGINTs kill the check', async (t) => {
     await waitFor(() => ready(pidFile), 'the check to start')
     const pid = pidFrom(pidFile)
     run.child.kill('SIGINT')
-    await new Promise(resolve => setTimeout(resolve, 300))
+    await new Promise(resolve => setTimeout(resolve, SECOND_PRESS_MS))
     run.child.kill('SIGINT')
     const { code } = await run.exited
     t.equal(code, 130, 'exit 130')

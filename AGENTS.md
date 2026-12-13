@@ -38,6 +38,12 @@ validation fails before the run starts.
   a deadline, for what a test reads (`fakePiCalls`, `fakePiSleepers`; the
   call is logged before the sleeper starts). An empty list passes "is it
   dead" checks. To reproduce, add a sleep to the fake Pi script.
+- `start` ignores a signal within `REPEAT_MS` of the first, because
+  one Ctrl-C under npx arrives twice. A test of a second signal waits
+  `SECOND_PRESS_MS` (test/signals.test.ts) between kills. Two kills
+  with no gap can merge into one pending signal, so a doubled-signal
+  test leaves a short gap and uses a child that ignores SIGTERM, or
+  the run ends before the second one lands.
 ## Testing notes
 
 - Count abort listeners with `getEventListeners(signal, 'abort')` from

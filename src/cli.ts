@@ -7,6 +7,7 @@ import {
     chooseModel, DeviceError, listModels, resolveBaseUrl
 } from './core/device.js'
 import { dirtyPaths, repoRoot } from './core/git.js'
+import { formatHeader } from './core/log.js'
 import { runQueue } from './core/runner.js'
 import {
     selectTaskFile, type PickSpec, type Selection
@@ -203,13 +204,22 @@ function workerFor (runner:RunnerName, io:Io):Worker {
 
 const PI_VERSION_TIMEOUT_MS = 30000
 
-function piRuns (env:NodeJS.ProcessEnv):boolean {
+/** Pi's version line, or null when Pi does not run. */
+function piVersion (env:NodeJS.ProcessEnv):string|null {
     const res = spawnSync('pi', ['--version'], {
         env,
-        stdio: 'ignore',
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
         timeout: PI_VERSION_TIMEOUT_MS
     })
-    return res.error === undefined && res.status === 0
+    if (res.error !== undefined || res.status !== 0) return null
+    return res.stdout.trim().split('\n')[0] ?? ''
+}
+
+/** What runs the model, as the run's first line names it. */
+function harnessName (pi:string|null):string {
+    if (pi === null) return 'none (chat completions)'
+    return pi === '' ? 'pi' : `pi ${pi}`
 }
 
 function loadTasks (path:string, io:Io):TaskFile|null {
@@ -318,7 +328,8 @@ async function runCommand (
         io.err('no device endpoint: set TIINY_BASE_URL or configure tiiny')
         return 1
     }
-    if (runner === 'minitask' && !piRuns(io.env)) {
+    const pi = runner === 'minitask' ? piVersion(io.env) : null
+    if (runner === 'minitask' && pi === null) {
         io.err('pi is not on PATH, or pi --version failed')
         return 1
     }
@@ -344,6 +355,11 @@ async function runCommand (
         for (const id of choice.ids) io.err(`  ${id}`)
         return 1
     }
+    io.out(formatHeader({
+        runner,
+        harness: harnessName(pi),
+        model: choice.id
+    }))
     return runQueue({
         root,
         taskFile: file,

@@ -6,16 +6,27 @@ import { terminalPicker } from './pick.js'
 
 const SIGNALS:NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
 
+// Under npx one Ctrl-C arrives twice, a few milliseconds apart: npm
+// forwards SIGINT to its child, which is also in the terminal's
+// foreground group. A signal this soon after the first is that one.
+const REPEAT_MS = 200
+
 /**
  * The body of both entry points. The first SIGINT, SIGTERM or SIGHUP
- * asks the run to stop; a second one exits at once. attempt.json stays,
- * so the next run restores the edit file.
+ * asks the run to stop; a second one, more than REPEAT_MS later, exits
+ * at once. attempt.json stays, so the next run restores the edit file.
  */
 export async function start (runner:RunnerName):Promise<void> {
     const controller = new AbortController()
+    let firstAt = 0
     const onSignal = () => {
-        if (controller.signal.aborted) process.exit(130)
-        controller.abort()
+        const now = performance.now()
+        if (!controller.signal.aborted) {
+            firstAt = now
+            controller.abort()
+        } else if (now - firstAt > REPEAT_MS) {
+            process.exit(130)
+        }
     }
     // Node skips its exit hooks when a signal with no handler ends the
     // process, so SIGHUP needs a handler too.

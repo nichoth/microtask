@@ -156,6 +156,19 @@ test('session that writes a passing file commits', async (t) => {
     t.equal(rec.outputTokens, 7, 'output tokens recorded')
 })
 
+test('a run starts with a line naming Pi and the model', async (t) => {
+    const fake = await startFakeOpenAI({ models: ['m1'], replies: [] })
+    const root = setup()
+    const h = harness(root, fakeDir(), PASS, fake.baseUrl)
+    const code = await main('minitask', ['run', '--spec', 'demo'], h.io)
+    await fake.close()
+    t.equal(code, 0, 'exit 0')
+    const [first] = h.out
+    t.ok(first.includes('minitask'), 'names the runner')
+    t.ok(first.includes('pi 0.0.0-fake'), 'names Pi and its version')
+    t.ok(first.includes('m1'), 'names the model')
+})
+
 test('session stop with no change is a failed attempt', async (t) => {
     const fake = await startFakeOpenAI({ models: ['m1'], replies: [] })
     const root = setup()

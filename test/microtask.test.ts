@@ -89,6 +89,21 @@ test('end to end: two tasks pass', async (t) => {
     t.deepEqual(statuses(root), ['done', 'done'], 'both done')
 })
 
+test('a run starts with a line naming the harness and model', async (t) => {
+    const fake = await startFakeOpenAI({
+        models: ['m1'], replies: [reply('one')]
+    })
+    const root = setup(['one'])
+    const h = harness(root, { TIINY_BASE_URL: fake.baseUrl })
+    const code = await main('microtask', ['run', '--spec', 'demo'], h.io)
+    await fake.close()
+    t.equal(code, 0, 'exit 0')
+    const [first] = h.out
+    t.ok(first.includes('microtask'), 'names the runner')
+    t.ok(first.includes('harness'), 'names the harness')
+    t.ok(first.includes('m1'), 'names the model')
+})
+
 test('device address host:port from the Tiiny config', async (t) => {
     const fake = await startFakeOpenAI({
         models: ['m1'], replies: [reply('one'), reply('two')]

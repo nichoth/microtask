@@ -156,6 +156,14 @@ Both runners share the same core loop:
 Both runners also share the same task file format, `validate` command, and
 `.microtask/log.jsonl` log.
 
+Once the device has been checked, `run` prints one line naming the runner, the
+harness (with Pi's version for `minitask`) and the model, before the first
+attempt:
+
+```
+minitask  harness pi 1.6.1  model qwen3-8b
+```
+
 
 ---
 
@@ -187,7 +195,9 @@ Run any subcommand with `--help` for full details.
   stops cleanly. Pressing `Ctrl-C` a second time exits immediately and also
   kills the running check, or the `minitask` Pi session, and everything in
   its process group; the next run will restore the file from
-  `.microtask/attempt.json`.
+  `.microtask/attempt.json`. A signal that arrives within 200ms of the
+  first counts as the same press, so a single `Ctrl-C` under `npx` (which
+  delivers `SIGINT` twice) still stops cleanly.
 - **Closing the terminal:** `SIGHUP` is handled like the first `Ctrl-C`. The
   session or check ends, the edit file is restored, and the runner exits with
   `130`. A second signal of any kind (`SIGINT`, `SIGTERM` or `SIGHUP`) exits

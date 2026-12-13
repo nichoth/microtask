@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { blockedIds } from './validate.js'
-import type { LogRecord, Task } from './types.js'
+import type { LogRecord, RunnerName, Task } from './types.js'
 
 /** Append one record to `.microtask/log.jsonl`. */
 export function appendLog (root:string, rec:LogRecord):void {
@@ -12,6 +12,18 @@ export function appendLog (root:string, rec:LogRecord):void {
 
 function num (n:number|null, digits:number):string {
     return n === null ? '-' : n.toFixed(digits)
+}
+
+export interface RunHeader {
+    runner:RunnerName
+    harness:string
+    model:string
+}
+
+/** The first terminal line of a run: how the tasks will be run. */
+export function formatHeader (h:RunHeader):string {
+    return [h.runner, `harness ${h.harness}`, `model ${h.model}`]
+        .join('  ')
 }
 
 /** One terminal line for one attempt. */
