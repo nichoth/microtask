@@ -69,6 +69,23 @@ export interface WorkerResult {
     message:string
 }
 
+/**
+ * What a running attempt is doing, for the status line. A field left
+ * out keeps its last value.
+ */
+export interface Progress {
+    turn?:number
+    runChecks?:number
+    activity?:string
+}
+
+/** Shows the running attempt. Supplied only when there is a terminal. */
+export interface StatusSink {
+    begin(task:string, attempt:number):void
+    update(p:Progress):void
+    end():void
+}
+
 export interface WorkerInput {
     root:string
     task:Task
@@ -77,6 +94,7 @@ export interface WorkerInput {
     device:Device
     settings:Settings
     signal:AbortSignal
+    progress?:(p:Progress) => void
 }
 
 export interface Worker {

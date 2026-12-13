@@ -29,6 +29,7 @@ async function attempt (input:WorkerInput):Promise<WorkerResult> {
     }
 
     let body:any
+    input.progress?.({ activity: 'waiting for model' })
     try {
         const res = await fetch(
             `${device.baseUrl.replace(/\/+$/, '')}/chat/completions`,

@@ -44,8 +44,35 @@ export function formatAttempt (rec:LogRecord):string {
     return parts.join('  ')
 }
 
-/** Counts of tasks by state, attempts, and mean tokens per second. */
-export function formatSummary (recs:LogRecord[], tasks:Task[]):string {
+/** Colors for terminal output. PLAIN leaves the text as it is. */
+export interface Paint {
+    green:(s:string) => string
+    red:(s:string) => string
+}
+
+export const PLAIN:Paint = { green: (s) => s, red: (s) => s }
+
+export interface SummaryOptions {
+    /** The run's --only task: failed counts only that one. */
+    only?:string|null
+    paint?:Paint
+}
+
+const CHECK = '\u2714'
+const CROSS = '\u2718'
+
+/**
+ * Counts of tasks by state, attempts, and mean tokens per second. A
+ * check marks done when any task is done, and a last line counts the
+ * tasks in scope that are not done.
+ */
+export function formatSummary (
+    recs:LogRecord[],
+    tasks:Task[],
+    opts:SummaryOptions = {}
+):string {
+    const paint = opts.paint ?? PLAIN
+    const only = opts.only ?? null
     const blocked = blockedIds(tasks)
     const count = (pred:(t:Task) => boolean) => tasks.filter(pred).length
     // Attempt 0 marks a task escalated before any model call
@@ -56,16 +83,21 @@ export function formatSummary (recs:LogRecord[], tasks:Task[]):string {
     const mean = rates.length === 0 ?
         null :
         rates.reduce((a, b) => a + b, 0) / rates.length
-    const rows:[string, string][] = [
-        ['done', String(count(t => t.status === 'done'))],
-        ['escalated', String(count(t => t.status === 'escalated'))],
-        ['blocked', String(blocked.size)],
-        ['pending', String(count(t => t.status === 'pending' &&
+    const done = count(t => t.status === 'done')
+    const rows:[string, string, string][] = [
+        [done > 0 ? paint.green(CHECK) : ' ', 'done', String(done)],
+        [' ', 'escalated', String(count(t => t.status === 'escalated'))],
+        [' ', 'blocked', String(blocked.size)],
+        [' ', 'pending', String(count(t => t.status === 'pending' &&
             !blocked.has(t.id)))],
-        ['attempts', String(attempts)],
-        ['mean tok/s', num(mean, 1)]
+        [' ', 'attempts', String(attempts)],
+        [' ', 'mean tok/s', num(mean, 1)]
     ]
-    const width = Math.max(...rows.map(([label]) => label.length))
-    return ['summary', ...rows.map(([label, value]) =>
-        `  ${label.padEnd(width)}  ${value}`)].join('\n')
+    const width = Math.max(...rows.map(([, label]) => label.length))
+    const lines = ['summary', ...rows.map(([mark, label, value]) =>
+        `  ${mark} ${label.padEnd(width)}  ${value}`)]
+    const failed = count(t => t.status !== 'done' &&
+        (only === null || t.id === only))
+    if (failed > 0) lines.push(`  ${paint.red(CROSS)} ${failed} failed`)
+    return lines.join('\n')
 }

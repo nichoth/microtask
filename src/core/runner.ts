@@ -7,7 +7,9 @@ import { runCheck } from './check.js'
 import { deviceAlive } from './device.js'
 import { writeEscalation } from './escalate.js'
 import { commitPaths, dirtyPaths } from './git.js'
-import { appendLog, formatAttempt, formatSummary } from './log.js'
+import {
+    appendLog, formatAttempt, formatSummary, type Paint
+} from './log.js'
 import {
     estimateTokens, lastLines, MICRO_SYSTEM_PROMPT, MINI_SYSTEM_PROMPT,
     readPromptParts, renderTaskPrompt
@@ -15,8 +17,8 @@ import {
 import { setTaskStatus } from './tasks.js'
 import { blockedIds } from './validate.js'
 import type {
-    AttemptStats, Device, LastFailure, LogReason, LogRecord, PromptParts, Settings,
-    Task, TaskFile, Worker, WorkerResult
+    AttemptStats, Device, LastFailure, LogReason, LogRecord, PromptParts,
+    Settings, StatusSink, Task, TaskFile, Worker, WorkerResult
 } from './types.js'
 
 export interface RunContext {
@@ -30,6 +32,10 @@ export interface RunContext {
     only:string|null
     signal:AbortSignal
     out:(line:string) => void
+    /** Colors for the summary. Plain when left out. */
+    paint?:Paint
+    /** The live status line. Only on a terminal. */
+    status?:StatusSink
 }
 
 const RETRY_LINES = 60
@@ -56,7 +62,10 @@ export async function runQueue (ctx:RunContext):Promise<number> {
     // One place for every stop reason. A run that stops before it
     // logged anything has nothing to summarise.
     if (records.length > 0 || code === 0 || code === 2) {
-        ctx.out(formatSummary(records, tasks))
+        ctx.out(formatSummary(records, tasks, {
+            only: ctx.only,
+            paint: ctx.paint
+        }))
     }
     return code
 }
@@ -119,8 +128,14 @@ async function runTask (
 
     let last:LastFailure|null = null
     for (let n = 1; n <= ctx.settings.attempts; n++) {
-        const res = await runAttempt(ctx, task, { ...parts, last }, n,
-            records)
+        ctx.status?.begin(task.id, n)
+        let res:Outcome
+        try {
+            res = await runAttempt(ctx, task, { ...parts, last }, n,
+                records)
+        } finally {
+            ctx.status?.end()
+        }
         if (res.kind === 'stop') return res.code
         if (res.kind === 'pass') return null
         last = res.last
@@ -183,6 +198,7 @@ async function runAttempt (
     // A check that times out has no exit code, so keep this separately
     const changed = current !== rec.original
     if (changed) {
+        ctx.status?.update({ activity: 'checking' })
         const check = await runCheck(task.check, root,
             ctx.settings.checkTimeoutMs, signal)
         if (signal.aborted || check.aborted) return interrupted()
@@ -284,6 +300,7 @@ async function callWorker (
     parts:PromptParts
 ):Promise<WorkerResult> {
     const start = performance.now()
+    const { status } = ctx
     try {
         return await ctx.worker.attempt({
             root: ctx.root,
@@ -292,7 +309,10 @@ async function callWorker (
             model: ctx.model,
             device: ctx.device,
             settings: ctx.settings,
-            signal: ctx.signal
+            signal: ctx.signal,
+            progress: status ?
+                (p) => status.update(p) :
+                undefined
         })
     } catch (err) {
         return {

@@ -164,6 +164,34 @@ attempt:
 minitask  harness pi 1.6.1  model qwen3-8b
 ```
 
+After that it prints one line per attempt, when the attempt ends, and a
+summary when the run stops. In a terminal, a status line at the bottom shows
+the running attempt and is redrawn every second: the task and attempt
+number, elapsed seconds, and what is happening now (waiting for the model,
+generating, a Pi tool, or the check). For `minitask` it also shows the
+turn and how many `run_check` calls the session made.
+
+```
+packet-decoder-push #1  45s  turn 3  1 run_check  generating
+```
+
+The summary marks `done` with a check when any task is done, and ends with
+a `failed` line counting the tasks in the run's scope (all of them, or the
+`--only` task) that are not done: escalated, blocked or pending. The marks
+are green and red when the terminal has colors (`NO_COLOR` turns them
+off). Piped output has no status line and no colors.
+
+```
+summary
+  ✔ done        5
+    escalated   1
+    blocked     1
+    pending     1
+    attempts    9
+    mean tok/s  23.5
+  ✘ 3 failed
+```
+
 
 ---
 

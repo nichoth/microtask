@@ -10,7 +10,7 @@ import { loadTaskFile } from '../src/core/tasks.js'
 import { makeRepo } from './helpers/repo.js'
 import { startFakeOpenAI } from './helpers/fake-openai.js'
 import type {
-    AttemptStats, LogRecord, Settings, WorkerInput, WorkerKind,
+    AttemptStats, LogRecord, Progress, Settings, WorkerInput, WorkerKind,
     WorkerResult
 } from '../src/core/types.js'
 
@@ -620,3 +620,75 @@ test('no summary when interrupted before any attempt record',
         t.equal(await runQueue(ctx), 130, 'exit 130')
         t.ok(!ctx.lines.some(l => l.startsWith('summary')), 'no summary')
     })
+
+/** A status sink that keeps what the runner told it. */
+function recordingStatus () {
+    const events:string[] = []
+    const status = {
+        begin: (task:string, n:number) => { events.push(`begin ${task} ${n}`) },
+        update: (p:Progress) => {
+            if (p.activity) events.push(p.activity)
+        },
+        end: () => { events.push('end') }
+    }
+    return { status, events }
+}
+
+test('status: one begin and end per attempt, checking between',
+    async (t) => {
+        const root = setup([{ id: 't1', edit: 'a.txt', check: CHECK_GOOD }])
+        const { worker } = scripted([
+            { write: 'bad\n' },
+            {
+                run: async (input) => {
+                    input.progress?.({ activity: 'generating' })
+                    writeFileSync(join(input.root, 'a.txt'), 'good\n')
+                    return {
+                        kind: 'finished',
+                        message: 'scripted',
+                        stats: { seconds: 1, outputTokens: null }
+                    }
+                }
+            }
+        ])
+        const { status, events } = recordingStatus()
+        const code = await runQueue(context(root, worker, { status }))
+        t.equal(code, 0, 'exit 0')
+        t.deepEqual(events, [
+            'begin t1 1', 'checking', 'end',
+            'begin t1 2', 'generating', 'checking', 'end'
+        ], 'the worker and the check report through the sink')
+    })
+
+test('status: end is called when the run is interrupted', async (t) => {
+    const root = setup([{ id: 't1', edit: 'a.txt', check: CHECK_GOOD }])
+    const controller = new AbortController()
+    const { worker } = scripted([{
+        run: async () => {
+            controller.abort()
+            return {
+                kind: 'harness-error',
+                message: 'interrupted',
+                stats: { seconds: 1, outputTokens: null }
+            }
+        }
+    }])
+    const { status, events } = recordingStatus()
+    const code = await runQueue(context(root, worker, {
+        status, signal: controller.signal
+    }))
+    t.equal(code, 130, 'exit 130')
+    t.equal(events[events.length - 1], 'end', 'the line is cleared')
+})
+
+test('summary: failed counts only the --only task', async (t) => {
+    const root = setup([
+        { id: 't1', edit: 'a.txt', check: CHECK_GOOD },
+        { id: 't2', edit: 'b.txt', check: 'grep -qx good b.txt' }
+    ])
+    const { worker } = scripted([{ write: 'good\n' }])
+    const ctx = context(root, worker, { only: 't1' })
+    t.equal(await runQueue(ctx), 0, 'exit 0')
+    t.ok(!ctx.lines.some(l => l.includes('failed')),
+        't2 is out of scope, so nothing failed')
+})

@@ -111,6 +111,12 @@ a git hook that SIGKILLs the runner (see test/signals.test.ts).
   terminals; `main` never reads terminal state. `src/pick.ts` takes
   streams, so tests run the real prompt over `PassThrough`s (arrows,
   Ctrl-C). Wait for its output before typing.
+- The status line and the summary colors are `Io.status` and
+  `Io.paint`, set only by `start` (status when stdout is a terminal,
+  colors when `hasColors()` says so). `start` routes `out` and `err`
+  through `status.above`, so a printed line never lands on it. Test
+  `src/status.ts` with a fake stream (`test/status.test.ts` replays the
+  writes onto a small screen); the wiring itself needs a pty.
 - Inquirer reads Ctrl-C itself and rejects with `ExitPromptError`, also
   on a process signal; the run's abort signal gives `AbortPromptError`.
   `start`'s wiring has no automated test: check it under a pty.
