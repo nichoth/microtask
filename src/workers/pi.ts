@@ -6,7 +6,8 @@ import { addGroupsFile, killRecorded } from '../core/groups.js'
 import { runInGroup } from '../core/spawn.js'
 import { MINI_SYSTEM_PROMPT, renderTaskPrompt } from '../core/prompt.js'
 import type {
-    SessionEnd, Settings, Worker, WorkerInput, WorkerKind, WorkerResult
+    Progress, SessionEnd, Settings, Worker, WorkerInput, WorkerKind,
+    WorkerResult
 } from '../core/types.js'
 import { extensionSource, type ExtConfig } from './pi-extension.js'
 
@@ -91,6 +92,43 @@ export function readPiEvents (stdout:string):PiSummary {
     return sum
 }
 
+export interface PiCount {
+    turns:number
+    runChecks:number
+}
+
+const STREAMING = '{"type":"message_update"'
+
+/**
+ * What one line of Pi's event stream says about the session, for the
+ * status line, or null when it says nothing. Counts turns and checks
+ * in `count`.
+ */
+export function piProgress (line:string, count:PiCount):Progress|null {
+    // Deltas come many times a second: no need to parse them
+    if (line.startsWith(STREAMING)) return { activity: 'generating' }
+    let ev:any
+    try {
+        ev = JSON.parse(line)
+    } catch {
+        return null
+    }
+    if (ev?.type === 'turn_start') {
+        count.turns++
+        return { turn: count.turns, activity: 'waiting for model' }
+    }
+    if (ev?.type === 'tool_execution_start') {
+        if (ev.toolName === 'run_check') {
+            count.runChecks++
+            return { runChecks: count.runChecks, activity: 'running check' }
+        }
+        return {
+            activity: typeof ev.toolName === 'string' ? ev.toolName : 'tool'
+        }
+    }
+    return null
+}
+
 export function piWorker (opts:PiWorkerOptions = {}):Worker {
     const command = opts.piCommand ?? 'pi'
     const env = opts.env ?? process.env
@@ -126,6 +164,7 @@ async function attempt (
         agentDir = mkdtempSync(join(tmpdir(), 'minitask-pi-'))
         groupsFile = join(agentDir, 'groups')
         recorded = addGroupsFile(groupsFile)
+        input.progress?.({ activity: 'starting pi' })
         const config:ExtConfig = {
             baseUrl: input.device.baseUrl,
             model: input.model,
@@ -150,7 +189,8 @@ async function attempt (
             },
             stdin: renderTaskPrompt(input.parts, 'minitask'),
             timeoutMs: settings.timeoutMs,
-            signal: input.signal
+            signal: input.signal,
+            progress: input.progress
         })
     } finally {
         // Pi has stopped, so the file is complete: kill the checks it
@@ -225,12 +265,18 @@ async function runPi (
         stdin:string
         timeoutMs:number
         signal:AbortSignal
+        progress?:(p:Progress) => void
     }
 ):Promise<PiRun> {
     const kept:string[] = []
     let partial = ''
+    const count:PiCount = { turns: 0, runChecks: 0 }
     const keep = (line:string) => {
-        if (!line.startsWith('{"type":"message_update"')) kept.push(line)
+        if (opts.progress) {
+            const p = piProgress(line, count)
+            if (p !== null) opts.progress(p)
+        }
+        if (!line.startsWith(STREAMING)) kept.push(line)
     }
     const res = await runInGroup({
         command,

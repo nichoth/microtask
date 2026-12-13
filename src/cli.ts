@@ -7,7 +7,7 @@ import {
     chooseModel, DeviceError, listModels, resolveBaseUrl
 } from './core/device.js'
 import { dirtyPaths, repoRoot } from './core/git.js'
-import { formatHeader } from './core/log.js'
+import { formatHeader, type Paint } from './core/log.js'
 import { runQueue } from './core/runner.js'
 import {
     selectTaskFile, type PickSpec, type Selection
@@ -15,7 +15,9 @@ import {
 import { installSkills, linkSkills } from './core/skills.js'
 import { resolveSettings, type FlagOverrides } from './core/settings.js'
 import { loadTaskFile, TaskFileError } from './core/tasks.js'
-import type { RunnerName, TaskFile, Worker } from './core/types.js'
+import type {
+    RunnerName, StatusSink, TaskFile, Worker
+} from './core/types.js'
 import { redCheck, validateTasks } from './core/validate.js'
 import { completionWorker } from './workers/completion.js'
 import { piWorker } from './workers/pi.js'
@@ -32,6 +34,10 @@ export interface Io {
     skillsDir:string
     /** Ask for one spec. Supplied only when there is a terminal. */
     pick?:PickSpec
+    /** Colors for the summary. Supplied only when stdout has them. */
+    paint?:Paint
+    /** The live status line. Supplied only when stdout is a terminal. */
+    status?:StatusSink
 }
 
 const INTERRUPTED = 130
@@ -370,7 +376,9 @@ async function runCommand (
         model: choice.id,
         only: p.only,
         signal: io.signal,
-        out: io.out
+        out: io.out,
+        paint: io.paint,
+        status: io.status
     })
 }
 
