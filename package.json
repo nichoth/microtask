@@ -2,6 +2,7 @@
   "name": "microtask",
   "version": "0.0.0",
   "type": "module",
+  "main": "dist/microtask.js",
   "description": "Use a small local model effectively.",
   "bin": {
     "microtask": "dist/microtask.js",
@@ -12,9 +13,6 @@
     "!dist/test",
     "skills/**"
   ],
-  "engines": {
-    "node": ">=24"
-  },
   "scripts": {
     "lint": "eslint \"./**/*.{ts,js}\"",
     "typecheck": "tsc --noEmit --project tsconfig.json",
@@ -44,9 +42,28 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0"
   },
-  "license": "SEE LICENSE IN LICENSE",
-  "author": "nichoth",
+  "engines": {
+    "node": ">=24"
+  },
   "allowScripts": {
     "esbuild@0.28.2": true
+  },
+  "keywords": [
+    "local",
+    "model"
+  ],
+  "homepage": "https://github.com/nichoth/microtask#readme",
+  "bugs": {
+    "url": "https://github.com/nichoth/microtask/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nichoth/microtask.git"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "nichoth",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
   }
 }
