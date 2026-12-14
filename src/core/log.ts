@@ -1,7 +1,10 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { blockedIds } from './validate.js'
-import type { LogRecord, RunnerName, Task } from './types.js'
+import { escalationPath } from './escalate.js'
+import type {
+    LogRecord, RunnerName, Task, TaskStatus
+} from './types.js'
 
 /** Append one record to `.microtask/log.jsonl`. */
 export function appendLog (root:string, rec:LogRecord):void {
@@ -53,8 +56,10 @@ export interface Paint {
 export const PLAIN:Paint = { green: (s) => s, red: (s) => s }
 
 export interface SummaryOptions {
-    /** The run's --only task: failed counts only that one. */
-    only?:string|null
+    /** The spec the tasks belong to, or null for a --tasks file. */
+    feature:string|null
+    /** Repo-relative. Names the tasks when there is no feature. */
+    taskFile:string
     paint?:Paint
 }
 
@@ -71,43 +76,103 @@ export function formatValid (
     return `${paint.green(CHECK)} ${path} is valid (${count} ${tasks})`
 }
 
+function plural (n:number, word:string):string {
+    return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/** What this run did, or null when it logged nothing. */
+function runLine (recs:LogRecord[], tasks:Task[]):string|null {
+    if (recs.length === 0) return null
+    // Attempt 0 marks a task escalated before any model call
+    const attempts = recs.filter(r => r.attempt > 0 &&
+        (r.result === 'pass' || r.result === 'fail')).length
+    const touched = new Set(recs.map(r => r.task))
+    const now = (status:TaskStatus) => tasks
+        .filter(t => touched.has(t.id) && t.status === status).length
+    const rates = recs.map(r => r.tokensPerSecond)
+        .filter((r):r is number => r !== null)
+    const parts = [plural(attempts, 'attempt')]
+    if (now('done') > 0) parts.push(`${now('done')} passed`)
+    if (now('escalated') > 0) parts.push(`${now('escalated')} escalated`)
+    if (rates.length > 0) {
+        const mean = rates.reduce((a, b) => a + b, 0) / rates.length
+        parts.push(`${num(mean, 1)} tok/s`)
+    }
+    return `this run  ${parts.join(', ')}`
+}
+
+interface Row {
+    mark:string
+    label:string
+    ids:string[]
+    /** Each id is followed by its escalation note. */
+    notes:boolean
+}
+
 /**
- * Counts of tasks by state, attempts, and mean tokens per second. A
- * check marks done when any task is done, and a last line counts the
- * tasks in scope that are not done.
+ * A line on what this run did, when it logged anything, then the spec's
+ * tasks by state. Each escalated task is named with the note that says
+ * how to finish it, and each blocked task is named. States with no tasks
+ * are left out.
  */
 export function formatSummary (
     recs:LogRecord[],
     tasks:Task[],
-    opts:SummaryOptions = {}
+    opts:SummaryOptions
 ):string {
     const paint = opts.paint ?? PLAIN
-    const only = opts.only ?? null
     const blocked = blockedIds(tasks)
-    const count = (pred:(t:Task) => boolean) => tasks.filter(pred).length
-    // Attempt 0 marks a task escalated before any model call
-    const attempts = recs.filter(r => r.attempt > 0 &&
-        (r.result === 'pass' || r.result === 'fail')).length
-    const rates = recs.map(r => r.tokensPerSecond)
-        .filter((r):r is number => r !== null)
-    const mean = rates.length === 0 ?
-        null :
-        rates.reduce((a, b) => a + b, 0) / rates.length
-    const done = count(t => t.status === 'done')
-    const rows:[string, string, string][] = [
-        [done > 0 ? paint.green(CHECK) : ' ', 'done', String(done)],
-        [' ', 'escalated', String(count(t => t.status === 'escalated'))],
-        [' ', 'blocked', String(blocked.size)],
-        [' ', 'pending', String(count(t => t.status === 'pending' &&
-            !blocked.has(t.id)))],
-        [' ', 'attempts', String(attempts)],
-        [' ', 'mean tok/s', num(mean, 1)]
-    ]
-    const width = Math.max(...rows.map(([, label]) => label.length))
-    const lines = ['summary', ...rows.map(([mark, label, value]) =>
-        `  ${mark} ${label.padEnd(width)}  ${value}`)]
-    const failed = count(t => t.status !== 'done' &&
-        (only === null || t.id === only))
-    if (failed > 0) lines.push(`  ${paint.red(CROSS)} ${failed} failed`)
+    const ids = (pred:(t:Task) => boolean) => tasks.filter(pred)
+        .map(t => t.id)
+    const rows:Row[] = [
+        {
+            mark: paint.green(CHECK),
+            label: 'done',
+            ids: ids(t => t.status === 'done'),
+            notes: false
+        },
+        {
+            mark: paint.red(CROSS),
+            label: 'escalated',
+            ids: ids(t => t.status === 'escalated'),
+            notes: true
+        },
+        {
+            mark: ' ',
+            label: 'blocked',
+            ids: ids(t => blocked.has(t.id)),
+            notes: false
+        },
+        {
+            mark: ' ',
+            label: 'pending',
+            ids: ids(t => t.status === 'pending' && !blocked.has(t.id)),
+            notes: false
+        }
+    ].filter(r => r.ids.length > 0)
+    const width = Math.max(0, ...rows.map(r => r.label.length))
+    const digits = Math.max(0, ...rows.map(r => String(r.ids.length)
+        .length))
+    // Where the ids after a count start: "  x " + label + count
+    const indent = ' '.repeat(4 + width + 2 + digits + 2)
+    const lines:string[] = []
+    const run = runLine(recs, tasks)
+    if (run !== null) lines.push(run)
+    lines.push(`${opts.feature ?? opts.taskFile}  ` +
+        plural(tasks.length, 'task'))
+    for (const r of rows) {
+        const head = `  ${r.mark} ${r.label.padEnd(width)}  ` +
+            String(r.ids.length).padEnd(digits)
+        if (r.notes) {
+            r.ids.forEach((id, i) => {
+                lines.push(i === 0 ? `${head}  ${id}` : indent + id)
+                lines.push(indent + escalationPath(opts.feature, id))
+            })
+        } else if (r.label === 'blocked') {
+            lines.push(`${head}  ${r.ids.join(', ')}`)
+        } else {
+            lines.push(head)
+        }
+    }
     return lines.join('\n')
 }

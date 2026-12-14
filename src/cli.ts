@@ -7,8 +7,10 @@ import {
     chooseModel, DeviceError, listModels, resolveBaseUrl
 } from './core/device.js'
 import { dirtyPaths, repoRoot } from './core/git.js'
-import { formatHeader, formatValid, type Paint } from './core/log.js'
-import { runQueue } from './core/runner.js'
+import {
+    formatHeader, formatSummary, formatValid, type Paint
+} from './core/log.js'
+import { runnable, runQueue, scopeCode } from './core/runner.js'
 import {
     selectTaskFile, type PickSpec, type Selection
 } from './core/select.js'
@@ -326,6 +328,16 @@ async function runCommand (
     if (p.only !== null && !file.tasks.some(t => t.id === p.only)) {
         io.err(`no task with id ${p.only}`)
         return 1
+    }
+    // Nothing for the device to do, so do not ask it for a model
+    if (runnable(file.tasks, p.only).length === 0) {
+        io.out('nothing to run')
+        io.out(formatSummary([], file.tasks, {
+            feature,
+            taskFile: relative(root, path),
+            paint: io.paint
+        }))
+        return scopeCode(file.tasks, p.only)
     }
     const apiKey = io.env.TIINY_API_KEY
     if (!apiKey) {

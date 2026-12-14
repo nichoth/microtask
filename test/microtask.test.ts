@@ -993,6 +993,27 @@ test('validate reports a green check only when the file is valid',
         t.ok(!bad.out.some(l => l.includes('<g>')), 'no check')
     })
 
+test('run with nothing pending stops before calling the device',
+    async (t) => {
+        const settled = (id:string, status:string) => ({
+            id,
+            goal: `make ${id}.txt`,
+            edit: `${id}.txt`,
+            check: 'true',
+            status
+        })
+        const root = makeRepo({
+            [taskPathOf('auth')]: JSON.stringify({
+                tasks: [settled('one', 'done'), settled('two', 'escalated')]
+            }, null, 4) + '\n'
+        })
+        const h = harness(root, { TIINY_BASE_URL: 'http://127.0.0.1:1/v1' })
+        const code = await main('microtask', ['run', '--spec', 'auth'], h.io)
+        t.equal(code, 2, 'exit 2 for the escalated task, not 3')
+        const note = '.microtask/escalations/auth/two.md'
+        t.ok(h.out.some(l => l.includes(note)), 'names the note')
+    })
+
 test('validate fixtures give the exit code their names promise',
     async (t) => {
         // dist/test/<suite>.js -> the repo root

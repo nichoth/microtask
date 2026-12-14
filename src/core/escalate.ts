@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fenced } from './prompt.js'
 import type { RunnerName, Task } from './types.js'
 
@@ -20,14 +20,21 @@ function quoted (s:string):string {
 }
 
 /**
+ * The repo-relative path of a task's note. Each feature has its own
+ * directory, so two specs can use the same task id.
+ */
+export function escalationPath (feature:string|null, id:string):string {
+    const dir = ['.microtask/escalations', feature]
+        .filter(Boolean).join('/')
+    return `${dir}/${id}.md`
+}
+
+/**
  * Write a note that is enough to finish the task by hand. Returns its
- * repo-relative path. Each feature has its own directory, so two specs
- * can use the same task id.
+ * repo-relative path.
  */
 export function writeEscalation (root:string, e:EscalationInput):string {
-    const dir = ['.microtask/escalations', e.feature]
-        .filter(Boolean).join('/')
-    const rel = `${dir}/${e.task.id}.md`
+    const rel = escalationPath(e.feature, e.task.id)
     const { task } = e
     const flag = e.feature === null ?
         `--tasks ${quoted(e.taskFile)}` :
@@ -85,7 +92,7 @@ export function writeEscalation (root:string, e:EscalationInput):string {
             `\`${e.runner} run ${flag}\`.`,
         ''
     ]
-    mkdirSync(join(root, dir), { recursive: true })
+    mkdirSync(dirname(join(root, rel)), { recursive: true })
     writeFileSync(join(root, rel), lines.join('\n'))
     return rel
 }

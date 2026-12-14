@@ -63,7 +63,8 @@ export async function runQueue (ctx:RunContext):Promise<number> {
     // logged anything has nothing to summarise.
     if (records.length > 0 || code === 0 || code === 2) {
         ctx.out(formatSummary(records, tasks, {
-            only: ctx.only,
+            feature: ctx.feature,
+            taskFile: taskFileRel(ctx),
             paint: ctx.paint
         }))
     }
@@ -86,9 +87,19 @@ async function runTasks (
         const code = await runTask(ctx, task, records)
         if (code !== null) return code
     }
-    const scope = ctx.only === null ?
-        tasks :
-        tasks.filter(t => t.id === ctx.only)
+    return scopeCode(tasks, ctx.only)
+}
+
+/** The tasks a run would try: pending, in scope and not blocked. */
+export function runnable (tasks:Task[], only:string|null):Task[] {
+    const blocked = blockedIds(tasks)
+    return tasks.filter(t => t.status === 'pending' &&
+        (only === null || t.id === only) && !blocked.has(t.id))
+}
+
+/** 0 when every task in scope is done, else 2. */
+export function scopeCode (tasks:Task[], only:string|null):number {
+    const scope = only === null ? tasks : tasks.filter(t => t.id === only)
     return scope.every(t => t.status === 'done') ? 0 : 2
 }
 

@@ -519,7 +519,8 @@ test('timed-out check on a changed file keeps the attempt', async (t) => {
 /** The summary a person should see, built from what is on disk. */
 function expectedSummary (root:string):string {
     return formatSummary(readLog(root),
-        loadTaskFile(join(root, TASKS)).tasks)
+        loadTaskFile(join(root, TASKS)).tasks,
+        { feature: null, taskFile: TASKS })
 }
 
 function summaryCount (root:string, lines:string[]):number {
@@ -618,7 +619,7 @@ test('no summary when interrupted before any attempt record',
         }])
         const ctx = context(root, worker, { signal: controller.signal })
         t.equal(await runQueue(ctx), 130, 'exit 130')
-        t.ok(!ctx.lines.some(l => l.startsWith('summary')), 'no summary')
+        t.ok(!ctx.lines.some(l => l.startsWith(TASKS)), 'no summary')
     })
 
 /** A status sink that keeps what the runner told it. */
@@ -681,7 +682,7 @@ test('status: end is called when the run is interrupted', async (t) => {
     t.equal(events[events.length - 1], 'end', 'the line is cleared')
 })
 
-test('summary: failed counts only the --only task', async (t) => {
+test('summary: an --only run still shows the tasks it left', async (t) => {
     const root = setup([
         { id: 't1', edit: 'a.txt', check: CHECK_GOOD },
         { id: 't2', edit: 'b.txt', check: 'grep -qx good b.txt' }
@@ -689,6 +690,7 @@ test('summary: failed counts only the --only task', async (t) => {
     const { worker } = scripted([{ write: 'good\n' }])
     const ctx = context(root, worker, { only: 't1' })
     t.equal(await runQueue(ctx), 0, 'exit 0')
-    t.ok(!ctx.lines.some(l => l.includes('failed')),
-        't2 is out of scope, so nothing failed')
+    const pending = ctx.lines.join('\n').split('\n')
+        .find(l => l.includes('pending'))
+    t.ok(pending?.includes('1'), 't2 is still pending')
 })

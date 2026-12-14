@@ -172,22 +172,28 @@ turn and how many `run_check` calls the session made.
 packet-decoder-push #1  45s  turn 3  1 run_check  generating
 ```
 
-The summary marks `done` with a check when any task is done, and ends with
-a `failed` line counting the tasks in the run's scope (all of them, or the
-`--only` task) that are not done: escalated, blocked or pending. The marks
-are green and red when the terminal has colors (`NO_COLOR` turns them
-off). Piped output has no status line and no colors.
+The summary starts with a `this run` line: attempts made, tasks that
+passed or escalated, and the mean tokens per second. A run that logged
+nothing leaves it out. Then come the spec's tasks by state, from the task
+file, so a task done on an earlier run still counts as done. Each
+escalated task is named with the note that says how to finish it, and
+each blocked task is named. States with no tasks are left out. The check
+and cross are green and red when the terminal has colors (`NO_COLOR`
+turns them off). Piped output has no status line and no colors.
 
 ```
-summary
-  ✔ done        5
-    escalated   1
-    blocked     1
-    pending     1
-    attempts    9
-    mean tok/s  23.5
-  ✘ 3 failed
+this run  9 attempts, 5 passed, 1 escalated, 23.5 tok/s
+packet-decoder  7 tasks
+  ✔ done       5
+  ✘ escalated  1  push
+                  .microtask/escalations/packet-decoder/push.md
+    blocked    1  flush
 ```
+
+When no task can run (every one is done, escalated or blocked), `run`
+prints `nothing to run` and the same summary without the `this run` line,
+and does not contact the device. It exits 0 if every task is done, else
+2.
 
 
 ---
