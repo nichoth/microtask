@@ -101,19 +101,40 @@ function runLine (recs:LogRecord[], tasks:Task[]):string|null {
     return `this run  ${parts.join(', ')}`
 }
 
-interface Row {
-    mark:string
-    label:string
-    ids:string[]
-    /** Each id is followed by its escalation note. */
-    notes:boolean
+/** A task's state for the summary: blocked is a pending task's. */
+function stateOf (task:Task, blocked:Set<string>):string {
+    return blocked.has(task.id) ? 'blocked' : task.status
 }
 
 /**
- * A line on what this run did, when it logged anything, then the spec's
- * tasks by state. Each escalated task is named with the note that says
- * how to finish it, and each blocked task is named. States with no tasks
- * are left out.
+ * The tasks not done, one per line in file order, each with its state.
+ * An escalated task's line ends with the note that says how to finish
+ * it. Empty when every task is done.
+ */
+function remainingLines (
+    tasks:Task[],
+    blocked:Set<string>,
+    feature:string|null
+):string[] {
+    const left = tasks.filter(t => t.status !== 'done')
+    if (left.length === 0) return []
+    const idWidth = Math.max(...left.map(t => t.id.length))
+    const stateWidth = Math.max(...left.map(t =>
+        stateOf(t, blocked).length))
+    return ['', 'remaining:', ...left.map(t => {
+        const state = stateOf(t, blocked)
+        const line = `  ${t.id.padEnd(idWidth)}  ${state}`
+        return t.status === 'escalated' ?
+            `${line.padEnd(4 + idWidth + stateWidth)}  ` +
+                escalationPath(feature, t.id) :
+            line
+    })]
+}
+
+/**
+ * A line on what this run did, when it logged anything, then a count of
+ * the spec's tasks by state, leaving out states with no tasks, then the
+ * tasks that remain.
  */
 export function formatSummary (
     recs:LogRecord[],
@@ -122,57 +143,24 @@ export function formatSummary (
 ):string {
     const paint = opts.paint ?? PLAIN
     const blocked = blockedIds(tasks)
-    const ids = (pred:(t:Task) => boolean) => tasks.filter(pred)
-        .map(t => t.id)
-    const rows:Row[] = [
-        {
-            mark: paint.green(CHECK),
-            label: 'done',
-            ids: ids(t => t.status === 'done'),
-            notes: false
-        },
-        {
-            mark: paint.red(CROSS),
-            label: 'escalated',
-            ids: ids(t => t.status === 'escalated'),
-            notes: true
-        },
-        {
-            mark: ' ',
-            label: 'blocked',
-            ids: ids(t => blocked.has(t.id)),
-            notes: false
-        },
-        {
-            mark: ' ',
-            label: 'pending',
-            ids: ids(t => t.status === 'pending' && !blocked.has(t.id)),
-            notes: false
-        }
-    ].filter(r => r.ids.length > 0)
+    const count = (state:string) => tasks
+        .filter(t => stateOf(t, blocked) === state).length
+    const rows = [
+        { mark: paint.green(CHECK), label: 'done' },
+        { mark: paint.red(CROSS), label: 'escalated' },
+        { mark: ' ', label: 'blocked' },
+        { mark: ' ', label: 'pending' }
+    ].map(r => ({ ...r, n: count(r.label) }))
+        .filter(r => r.n > 0)
     const width = Math.max(0, ...rows.map(r => r.label.length))
-    const digits = Math.max(0, ...rows.map(r => String(r.ids.length)
-        .length))
-    // Where the ids after a count start: "  x " + label + count
-    const indent = ' '.repeat(4 + width + 2 + digits + 2)
     const lines:string[] = []
     const run = runLine(recs, tasks)
     if (run !== null) lines.push(run)
     lines.push(`${opts.feature ?? opts.taskFile}  ` +
         plural(tasks.length, 'task'))
     for (const r of rows) {
-        const head = `  ${r.mark} ${r.label.padEnd(width)}  ` +
-            String(r.ids.length).padEnd(digits)
-        if (r.notes) {
-            r.ids.forEach((id, i) => {
-                lines.push(i === 0 ? `${head}  ${id}` : indent + id)
-                lines.push(indent + escalationPath(opts.feature, id))
-            })
-        } else if (r.label === 'blocked') {
-            lines.push(`${head}  ${r.ids.join(', ')}`)
-        } else {
-            lines.push(head)
-        }
+        lines.push(`  ${r.mark} ${r.label.padEnd(width)}  ${r.n}`)
     }
+    lines.push(...remainingLines(tasks, blocked, opts.feature))
     return lines.join('\n')
 }

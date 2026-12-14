@@ -73,26 +73,60 @@ test('formatSummary: the first line names the spec', (t) => {
         'task file path without a feature')
 })
 
-test('formatSummary: each escalated task is named with its note', (t) => {
+/** The lines under `remaining:`, or null when there is no list. */
+function remaining (summary:string):string[]|null {
+    const lines = summary.split('\n')
+    const at = lines.indexOf('remaining:')
+    return at === -1 ? null : lines.slice(at + 1)
+}
+
+const MIXED = [
+    task('a', 'done'),
+    task('b', 'escalated', 'shared.ts'),
+    task('c', 'pending', 'shared.ts'),
+    task('d', 'pending')
+]
+
+test('formatSummary: remaining lists each unfinished task in order',
+    (t) => {
+        const list = remaining(formatSummary([], MIXED, OPTS))
+        t.deepEqual(list?.map(l => l.trim().split(/\s+/)[0]),
+            ['b', 'c', 'd'], 'one line per task, in file order')
+        t.ok(list?.every(l => /^\s+\S/.test(l)), 'indented')
+    })
+
+test('formatSummary: each remaining task says its state', (t) => {
+    const list = remaining(formatSummary([], MIXED, OPTS)) ?? []
+    t.ok(list[0]?.includes('escalated'), 'b is escalated')
+    t.ok(list[1]?.includes('blocked'), 'c is blocked')
+    t.ok(list[2]?.includes('pending'), 'd is pending')
+})
+
+test('formatSummary: an escalated task\'s line has its note', (t) => {
     const tasks = [task('a', 'escalated'), task('b', 'escalated')]
-    const out = formatSummary([], tasks, OPTS)
-    for (const id of ['a', 'b']) {
-        t.ok(out.includes(`.microtask/escalations/auth/${id}.md`),
+    const list = remaining(formatSummary([], tasks, OPTS)) ?? []
+    for (const [i, id] of ['a', 'b'].entries()) {
+        t.ok(list[i]?.includes(`.microtask/escalations/auth/${id}.md`),
             `note for ${id}`)
     }
-    const plain = formatSummary([], tasks,
-        { feature: null, taskFile: 'tasks.json' })
-    t.ok(plain.includes('.microtask/escalations/a.md'),
+    const plain = remaining(formatSummary([], tasks,
+        { feature: null, taskFile: 'tasks.json' })) ?? []
+    t.ok(plain[0]?.includes('.microtask/escalations/a.md'),
         'no feature directory without a feature')
 })
 
-test('formatSummary: blocked tasks are named', (t) => {
-    const out = formatSummary([], [
-        task('a', 'escalated', 'shared.ts'),
-        task('b', 'pending', 'shared.ts')
-    ], OPTS)
-    t.ok(lineWith(out, 'blocked')?.includes('b'), 'b is blocked')
-    t.equal(lineWith(out, 'pending'), undefined, 'b is not pending too')
+test('formatSummary: no remaining list when every task is done', (t) => {
+    const out = formatSummary([], [task('a', 'done')], OPTS)
+    t.equal(remaining(out), null, 'no list')
+})
+
+test('formatSummary: the count rows name no tasks', (t) => {
+    const tasks = [task('zed', 'escalated'), task('yak', 'pending')]
+    const out = formatSummary([], tasks, OPTS)
+    const counts = out.split('\n').slice(0, out.split('\n')
+        .indexOf('remaining:'))
+    t.ok(!counts.some(l => l.includes('zed') || l.includes('yak')),
+        'ids only in the list')
 })
 
 test('formatSummary: no run line when the run logged nothing', (t) => {
@@ -144,12 +178,4 @@ test('formatSummary: the rows stay aligned with a mark', (t) => {
         'labels start together')
     t.equal(new Set(rows.map(l => l.search(/\d/))).size, 1,
         'counts start together')
-})
-
-test('formatSummary: a note path lines up under its task id', (t) => {
-    const out = formatSummary([], [task('a', 'escalated')], OPTS)
-    const lines = out.split('\n')
-    const row = lines.findIndex(l => l.includes('escalated'))
-    const idAt = lines[row].lastIndexOf('a')
-    t.equal(lines[row + 1].search(/\S/), idAt, 'same column')
 })
