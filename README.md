@@ -93,10 +93,7 @@ globally for your user shell.
    fix any errors or warnings.
 3. **Commit the scaffold and task file together.**
 4. **Verify all checks fail first.** Run
-```sh
-microtask validate --spec <feature> --red
-```
-   on a clean working tree.
+   `microtask validate --spec <feature> --red` on a clean working tree.
    It runs every pending check to confirm each one
    fails before any edits and catches any stray files left behind. Amend
    your commit if you need to fix anything.
