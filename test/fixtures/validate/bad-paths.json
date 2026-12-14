@@ -1,0 +1,17 @@
+{
+    "tasks": [
+        {
+            "id": "outside",
+            "goal": "Edit a file outside the repository.",
+            "edit": "../outside.js",
+            "check": "true"
+        },
+        {
+            "id": "no-context",
+            "goal": "Read a context file that does not exist.",
+            "edit": "test/fixtures/validate/src/thing.js",
+            "context": ["test/fixtures/validate/missing.md"],
+            "check": "true"
+        }
+    ]
+}

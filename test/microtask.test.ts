@@ -974,6 +974,40 @@ test('validate --spec checks only that feature', async (t) => {
     )
 })
 
+test('validate reports a green check only when the file is valid',
+    async (t) => {
+        const green = (s:string) => `<g>${s}</g>`
+        const paint = { green, red: (s:string) => s }
+        const root = makeRepo({
+            [taskPathOf('good')]: taskJson(['one']),
+            [taskPathOf('bad')]: '{"tasks": [{"id": "x"}]}'
+        })
+        const good = harness(root, {})
+        good.io.paint = paint
+        await main('microtask', ['validate', '--spec', 'good'], good.io)
+        t.ok(good.out.some(l => l.includes(green('✔'))), 'checked')
+
+        const bad = harness(root, {})
+        bad.io.paint = paint
+        await main('microtask', ['validate', '--spec', 'bad'], bad.io)
+        t.ok(!bad.out.some(l => l.includes('<g>')), 'no check')
+    })
+
+test('validate fixtures give the exit code their names promise',
+    async (t) => {
+        // dist/test/<suite>.js -> the repo root
+        const repo = fileURLToPath(new URL('../..', import.meta.url))
+        const fixtures = 'test/fixtures/validate'
+        const cases:[string, number][] = [
+            ['valid', 0], ['missing-fields', 1], ['bad-paths', 1]
+        ]
+        for (const [name, code] of cases) {
+            const h = harness(repo, {})
+            const args = ['validate', '--tasks', `${fixtures}/${name}.json`]
+            t.equal(await main('microtask', args, h.io), code, name)
+        }
+    })
+
 test('--spec names that leave .scratch/ are refused', async (t) => {
     // A valid task file wherever a plain join of each name would land.
     // auth is the only spec that dropping the flag would pick.

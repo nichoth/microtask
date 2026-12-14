@@ -485,6 +485,16 @@ per second), read `.microtask/log.jsonl`.
 `npm test` runs the whole suite against a fake device and a fake `pi`. It
 needs no hardware.
 
+To try `validate` by hand, build and point the binary at a task file in
+`test/fixtures/validate/`. Run it from the repo root, because task paths
+are relative to it. `valid.json` passes, and `missing-fields.json` and
+`bad-paths.json` each fail with errors.
+
+```sh
+npm run build
+node dist/microtask.js validate --tasks test/fixtures/validate/valid.json
+```
+
 `npm run test:live` runs `test/tiiny-live.test.ts` against your real
 device. It needs `TIINY_API_KEY` set and the device reachable (see
 [Environment](#environment)). Set `TIINY_MODEL` when the device lists more

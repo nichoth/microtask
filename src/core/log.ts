@@ -61,6 +61,16 @@ export interface SummaryOptions {
 const CHECK = '\u2714'
 const CROSS = '\u2718'
 
+/** The line `validate` prints when the task file passes every check. */
+export function formatValid (
+    path:string,
+    count:number,
+    paint:Paint = PLAIN
+):string {
+    const tasks = count === 1 ? 'task' : 'tasks'
+    return `${paint.green(CHECK)} ${path} is valid (${count} ${tasks})`
+}
+
 /**
  * Counts of tasks by state, attempts, and mean tokens per second. A
  * check marks done when any task is done, and a last line counts the

@@ -7,7 +7,7 @@ import {
     chooseModel, DeviceError, listModels, resolveBaseUrl
 } from './core/device.js'
 import { dirtyPaths, repoRoot } from './core/git.js'
-import { formatHeader, type Paint } from './core/log.js'
+import { formatHeader, formatValid, type Paint } from './core/log.js'
 import { runQueue } from './core/runner.js'
 import {
     selectTaskFile, type PickSpec, type Selection
@@ -301,7 +301,10 @@ async function validateCommand (
             ok = false
         }
     }
-    return ok ? 0 : 1
+    if (!ok) return 1
+    const count = file.tasks.length
+    io.out(formatValid(relative(root, path), count, io.paint))
+    return 0
 }
 
 async function runCommand (
