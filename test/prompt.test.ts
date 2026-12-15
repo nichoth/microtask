@@ -63,6 +63,33 @@ test('retry adds previous code and output once', (t) => {
     )
 })
 
+function sharedPrefix (a:string, b:string):number {
+    let i = 0
+    while (i < a.length && i < b.length && a[i] === b[i]) i++
+    return i
+}
+
+test('tasks with the same context share a prompt prefix', (t) => {
+    // The device caches a prompt prefix, so context goes before the goal
+    for (const runner of ['microtask', 'minitask'] as const) {
+        const one = renderTaskPrompt(parts(), runner)
+        const two = renderTaskPrompt(parts({ goal: 'OTHER goal' }), runner)
+        const shared = sharedPrefix(one, two)
+        t.ok(shared >= one.indexOf('CTX-B-MARKER') + 'CTX-B-MARKER'.length,
+            `${runner}: all context is in the shared prefix`)
+        t.ok(shared >= one.indexOf('EDIT-MARKER') + 'EDIT-MARKER'.length,
+            `${runner}: the edit file is in the shared prefix`)
+    }
+})
+
+test('a retry keeps the first attempt prompt as its prefix', (t) => {
+    const first = renderTaskPrompt(parts(), 'microtask')
+    const last = { code: 'PREV', output: 'OUT' }
+    const retry = renderTaskPrompt(parts({ last }), 'microtask')
+    const goalEnd = first.indexOf('GOAL-MARKER') + 'GOAL-MARKER'.length
+    t.ok(sharedPrefix(first, retry) >= goalEnd, 'goal and files shared')
+})
+
 test('a null previous code is not printed', (t) => {
     const p = parts({ last: { code: null, output: 'OUT-ONLY-MARKER' } })
     const out = renderTaskPrompt(p, 'minitask')

@@ -72,7 +72,10 @@ export function renderTaskPrompt (
     parts:PromptParts,
     runner:RunnerName
 ):string {
-    const out:string[] = [`Goal:\n${parts.goal}`]
+    // Order from most to least shared: the device caches a prompt
+    // prefix, and the context files are often the same across a spec's
+    // tasks, while the goal differs. A retry adds only to the end.
+    const out:string[] = []
 
     for (const file of parts.context) {
         if (file.content === null) continue
@@ -91,6 +94,8 @@ export function renderTaskPrompt (
             parts.edit.content
         ))
     }
+
+    out.push(`Goal:\n${parts.goal}`)
 
     if (parts.last) {
         out.push(
