@@ -124,6 +124,19 @@ a git hook that SIGKILLs the runner (see test/signals.test.ts).
   location, the `--spec` flag and the escalation note path. Change them
   with `src/core/select.ts` and `src/core/escalate.ts`.
 
+## Break-even
+
+- The skill's "Weigh" step and its "Break-even" section decide whether
+  a spec becomes a queue at all: it pays off only when it saves Claude
+  tokens, never device tokens. Keep new skill steps and runner features
+  on that side of the ledger.
+- The "Break-even" section counts the turns of "Before handing off"
+  (at least six) and prices a turn at context ÷ 50, from Claude's cache
+  read and output prices. The README's "When the queue pays off" repeats
+  both, with the same worked numbers. Adding or removing a hand-off step
+  changes the turn count, and a price change changes the divisor: update
+  both files together.
+
 ## Updating a ticket branch
 
 - Rebase onto `wip`; do not merge `wip` into the branch. The merge step

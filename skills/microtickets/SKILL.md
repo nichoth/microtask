@@ -55,8 +55,14 @@ touches. Show the feature name with the list, so the user can change
 it. Ask whether the granularity is right and whether any slice should
 be merged or split. Iterate until the user approves.
 
-The user reviews slices only. The tasks you derive from them go straight
-to validation.
+With the slices, give a first guess at the break-even (see "Break-even"
+below): how many function bodies the device would write, and how long.
+When the work is mostly design, wiring, tests or a few short functions,
+say that the queue will likely cost more of your tokens than writing the
+code yourself, and ask whether to go on.
+
+The user reviews slices only. The tasks you derive from them come back
+to the user only as the numbers of step 5.
 
 ### 3. Scaffold
 
@@ -85,7 +91,26 @@ Make one task per stubbed function body. Group two functions in one task
 only when neither can be tested alone. Order the tasks by the rules
 below, then check every draft task against every rule.
 
-### 5. Validate
+### 5. Weigh
+
+Work out the break-even for the drafted tasks, as "Break-even" below
+describes, and tell the user the numbers and the verdict before you
+write the task file:
+
+```
+3 tasks save about 1.2k output tokens. Handing them off costs about
+14k (task file, about 7 turns at about 100k of context). Writing the
+bodies myself is cheaper.
+```
+
+When the queue costs more, recommend writing the bodies yourself, and
+do that unless the user chooses to queue anyway. Writing them yourself
+means filling in the stubs and running the tests until they pass; there
+is no task file and no step 6.
+
+Done when the user has the numbers and the choice is made.
+
+### 6. Validate
 
 Append the tasks to the task file, then work through "Before
 handing off".
@@ -131,6 +156,50 @@ handing off".
 Each function's tests include at least one that expects a value. A test
 that only expects an error passes against a stub that throws, so it
 proves nothing on its own.
+
+## Break-even
+
+The queue exists to save your tokens. The device's tokens are free, so
+only yours count. The queue saves only the code the device types:
+reading the codebase, the design, the scaffold and the tests cost the
+same either way, so leave them out of both sides. Count in output
+tokens.
+
+Saved, per task:
+
+- the sketched body minus its goal (rule 7 gives you both);
+- the fix-and-retest turns you would expect to need for that body, at
+  the turn cost below. The device makes them instead. For a body that
+  passes rule 7 this is usually none.
+
+A body that already exists, in the codebase or in your own drafts,
+saves nothing: the device would only type it again. Keep it where it
+is, and make no task for it.
+
+Spent on the queue, once per batch:
+
+- the task file's other fields, about 100 tokens a task;
+- scaffold work that only the queue needs: code moved into new files
+  for the device, or an existing body taken out so the device can write
+  it again;
+- the turns of "Before handing off": validate, commit, `--red`, the
+  narrowed checks, amend, and often a second round. Count at least six.
+  Every turn reads your whole context again from the cache, and a cached
+  token costs about 1/50 of an output token, so a turn costs about your
+  context size divided by 50. Estimate the context from what you have
+  read this session: at 100k, six turns cost about 12k;
+- escalations. An escalated task costs its goal, the escalation file and
+  the body anyway, so it costs more than writing it directly. Count
+  tasks near the rule 7 limit as likely escalations.
+
+Spent writing directly: the bodies, and one test run that you already
+make to check the scaffold.
+
+The queue pays off when the saved total is larger than the spent total.
+A few short bodies never get there: two 200-token bodies with 80-token
+goals save about 250 tokens against more than 10k of hand-off. A large
+batch of long bodies from short goals does: twenty 1500-token bodies
+with 100-token goals save about 28k, against about 14k.
 
 ## The task file format
 
