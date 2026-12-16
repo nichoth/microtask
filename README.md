@@ -27,6 +27,7 @@ at a time, checked by a [check command](#check-commands) you provide.
 - [Exit codes](#exit-codes)
 - [What is in `.microtask/`](#what-is-in-microtask)
 - [Measuring token usage](#measuring-token-usage)
+  * [When the queue pays off](#when-the-queue-pays-off)
 - [Testing](#testing)
 
 <!-- tocstop -->
@@ -88,7 +89,10 @@ globally for your user shell.
 1. **Generate tasks from a spec.** In the "frontier" model, run `/microtickets`
    and point it at [your spec](#specs). It scaffolds stubs and failing tests,
    then writes one task per function body to
-   `.scratch/<feature>/microtasks/tasks.json`.
+   `.scratch/<feature>/microtasks/tasks.json`. Before it writes the task
+   file, it tells you whether the queue
+   [saves Claude tokens](#when-the-queue-pays-off), and offers to write the
+   bodies itself when that is cheaper.
 2. **Validate the task file.** Run `microtask validate --spec <feature>` and
    fix any errors or warnings.
 3. **Commit the scaffold and task file together.**
@@ -486,6 +490,34 @@ It outputs `input`, `cache write`, `cache read`, and `output` totals as JSON.
 Pass every related session ID together so forked sessions do not double-count
 their parent's messages. For device-side metrics (attempts, duration, tokens
 per second), read `.microtask/log.jsonl`.
+
+To compare the four totals, weigh them by price. With cached input at a
+tenth of the input price and output at five times it, a cache read costs
+about 1/50 of an output token and a cache write about 1/4.
+
+### When the queue pays off
+
+The device's tokens are free, so the queue pays off only when it saves
+Claude tokens. It saves just the code the device types. Claude reads the
+codebase, designs the change and writes the tests either way.
+
+- **Saved, per task:** the length of the function body minus the length
+  of its goal, plus any fix-and-retest rounds the device makes instead
+  of Claude.
+- **Spent, per batch:** the rest of the task file, scaffold work only the
+  queue needs, and the turns of validating and committing the queue
+  (at least six). Each turn re-reads Claude's whole context, so at 100k
+  of context six turns cost about as much as 12k output tokens. An
+  escalated task costs more than writing it directly.
+
+A few short functions never break even: two 200-token bodies with
+80-token goals save about 250 tokens against more than 10k of hand-off.
+Twenty 1500-token bodies with 100-token goals save about 28k against about
+14k. Code that already exists saves nothing, because the device would
+only type it again.
+
+The `microtickets` skill does this arithmetic before it writes the task
+file (its "Weigh" step) and reports the numbers.
 
 ## Testing
 
